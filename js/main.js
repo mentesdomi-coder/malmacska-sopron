@@ -1,5 +1,6 @@
 import { sound } from './audio.js?v=8';
 import { initLaserCat, initLedgeCat } from './laser-cat.js?v=13';
+import { t, H, getLang, onLang, applyLang, initLangSwitch } from './i18n.js?v=1';
 
 document.documentElement.lang = 'hu';
 const gsap = window.gsap, ScrollTrigger = window.ScrollTrigger;
@@ -18,9 +19,9 @@ const NS = 'http://www.w3.org/2000/svg';
    Opening hours, daylight, weather
    ========================================================= */
 const LAT = 47.6784, LON = 16.5403;
-const OPEN_DAYS = [3, 4, 5, 6, 0], OPEN_H = 10, CLOSE_H = 18;
-const DAY_ON = ['vasárnap', 'hétfőn', 'kedden', 'szerdán', 'csütörtökön', 'pénteken', 'szombaton'];
-const DAY_NAME = ['Vasárnap', 'Hétfő', 'Kedd', 'Szerda', 'Csütörtök', 'Péntek', 'Szombat'];
+// opening hours per weekday (0 = Sunday): Wed–Fri 14–19, Sat 10–19, Sun 10–18, Mon–Tue closed
+const HOURS = { 0: [10, 18], 3: [14, 19], 4: [14, 19], 5: [14, 19], 6: [10, 19] };
+const OPEN_DAYS = Object.keys(HOURS).map(Number);
 function bpNow() {
   const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Budapest', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
   const g = (t) => f.find((p) => p.type === t)?.value;
@@ -28,12 +29,13 @@ function bpNow() {
 }
 function openState() {
   const { wd, h, m } = bpNow(), mins = h * 60 + m;
-  let open = OPEN_DAYS.includes(wd) && mins >= OPEN_H * 60 && mins < CLOSE_H * 60;
+  const L = H[getLang()], today = HOURS[wd];
+  let open = !!today && mins >= today[0] * 60 && mins < today[1] * 60;
   if (hash === 'zarva') open = false; if (hash === 'nyitva') open = true;
   let text, short;
-  if (open) { text = `Most nyitva, ${CLOSE_H}:00-ig`; short = `Nyitva ${CLOSE_H}:00-ig`; }
-  else if (OPEN_DAYS.includes(wd) && mins < OPEN_H * 60) { text = `Ma ${OPEN_H}:00-tól nyitva`; short = `Ma ${OPEN_H}:00-tól`; }
-  else { let d = 1; while (!OPEN_DAYS.includes((wd + d) % 7)) d++; const when = d === 1 ? 'holnap' : DAY_ON[(wd + d) % 7]; text = `Zárva, nyitás ${when} ${OPEN_H}:00-kor`; short = `Zárva, nyitás ${when}`; }
+  if (open) [text, short] = L.openTill((today || [10, 18])[1]);
+  else if (today && mins < today[0] * 60) [text, short] = L.opensToday(today[0]);
+  else { let d = 1; while (!HOURS[(wd + d) % 7]) d++; const nd = (wd + d) % 7; [text, short] = L.closed(nd, HOURS[nd][0], d === 1); }
   return { open, text, short, wd, h, m };
 }
 function sunTimes(d = new Date()) {
@@ -56,7 +58,7 @@ function applyTime() {
   const st = openState(); isClosed = !st.open;
   const chip = $('#status'); chip.classList.toggle('open', st.open); chip.classList.toggle('closed', !st.open); chip.querySelector('span').textContent = st.short;
   laserCat?.setClosed(isClosed);
-  const sunTxt = hU < s.set && hU > s.rise ? `napnyugta ${fmtUTC(s.set)}` : `napkelte ${fmtUTC(s.rise)}`;
+  const sunTxt = hU < s.set && hU > s.rise ? `${H[getLang()].sunset} ${fmtUTC(s.set)}` : `${H[getLang()].sunrise} ${fmtUTC(s.rise)}`;
   $('#heroLive').textContent = [st.text, wxText ? `Sopron ${wxText}` : '', sunTxt].filter(Boolean).join(' · ');
   renderHours(st);
 }
@@ -242,7 +244,7 @@ function initRail() {
   // rail
   const secs = $$('[data-rail]'), list = $('#railList');
   $('#railTot').textContent = String(secs.length).padStart(2, '0');
-  const items = secs.map((s) => { const li = document.createElement('li'); li.innerHTML = `<a href="#${s.id}" aria-label="${s.dataset.rail}"><span>${s.dataset.rail}</span><svg class="paw" aria-hidden="true"><use href="#i-paw"/></svg></a>`; list.appendChild(li);
+  const items = secs.map((s) => { const li = document.createElement('li'); li.innerHTML = `<a href="#${s.id}" aria-label="${s.dataset.rail}" data-ta="aria-label"><span data-t>${s.dataset.rail}</span><svg class="paw" aria-hidden="true"><use href="#i-paw"/></svg></a>`; list.appendChild(li);
     $('a', li).addEventListener('click', (e) => { e.preventDefault(); const y = s.id === 'kezdo' ? 0 : s.getBoundingClientRect().top + scrollY - 70; if (lenis) lenis.scrollTo(y, { duration: 1.6 }); else scrollTo({ top: y, behavior: 'smooth' }); });
     return li; });
   const navLinks = $$('.nav a');
@@ -308,7 +310,7 @@ function initHero(L) {
   $$('.ar--r').forEach((ar) => {
     const imgs = $$('img', ar), cap = $('#arCap'); let i = 0;
     setInterval(() => { if (document.hidden) return; imgs[i].classList.remove('on'); i = (i + 1) % imgs.length; imgs[i].classList.add('on');
-      gsap.to(cap, { opacity: 0, duration: 0.4, onComplete: () => { cap.textContent = caps[i]; gsap.to(cap, { opacity: 1, duration: 0.6 }); } }); }, 6000);
+      gsap.to(cap, { opacity: 0, duration: 0.4, onComplete: () => { cap.__k = caps[i]; cap.textContent = t(caps[i]); gsap.to(cap, { opacity: 1, duration: 0.6 }); } }); }, 6000);
   });
   // scroll: the arch is a window onto a full-size photo; scrolling only opens the window.
   // The photo itself never scales or moves, so nothing is re-sampled while scrolling.
@@ -503,7 +505,7 @@ function initDrinks() {
         <path d="${d.glass}" class="gl"/>${d.over || ''}
         ${d.hot ? '<g class="steam"><path d="M92 26 q-8 -12 0 -22 q8 -10 0 -22"/><path d="M110 22 q-8 -12 0 -22 q8 -10 0 -22"/><path d="M128 26 q-8 -12 0 -22 q8 -10 0 -22"/></g>' : ''}`;
     }
-    el.innerHTML = `<svg viewBox="0 -30 220 270" aria-hidden="true">${i === 0 ? DEFS : ''}${body}</svg><h3>${d.name}</h3><p>${d.note}</p>`;
+    el.innerHTML = `<svg viewBox="0 -30 220 270" aria-hidden="true">${i === 0 ? DEFS : ''}${body}</svg><h3 data-t>${d.name}</h3><p data-t>${d.note}</p>`;
     wrap.appendChild(el); d.el = el; d.fill = 0;
   });
   // move shared defs to the first svg (ids are global in the document)
@@ -565,12 +567,14 @@ function buildDial() {
   for (let i = 0; i < 8; i++) { const [x, y] = P(i * 22.5, 92); h += `<line class="d-spk" x1="${-x}" y1="${-y}" x2="${x}" y2="${y}"/>`; }
   for (let i = 0; i < 24; i++) { const [x1, y1] = PT(i, 92), [x2, y2] = PT(i, i % 6 ? 98 : 102); h += `<line class="d-tick${i % 6 ? '' : ' maj'}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`; }
   [0, 6, 12, 18].forEach((n) => { const [x, y] = PT(n, 78); h += `<text class="d-num" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${n}</text>`; });
+  const st0 = openState(); let dd = st0.wd; while (!HOURS[dd]) dd = (dd + 1) % 7;
+  const [OPEN_H, CLOSE_H] = HOURS[dd];
   const [ax, ay] = PT(OPEN_H, 110), [bx, by] = PT(CLOSE_H, 110);
   h += `<path id="dOpen" class="d-open" d="M${ax.toFixed(1)} ${ay.toFixed(1)} A110 110 0 0 1 ${bx.toFixed(1)} ${by.toFixed(1)}"/>`;
   h += `<path id="dOpenTxt" d="M${PT(OPEN_H + 0.6, 110).map((v) => v.toFixed(1)).join(' ')} A110 110 0 0 1 ${PT(CLOSE_H - 0.6, 110).map((v) => v.toFixed(1)).join(' ')}" fill="none"/>`;
   h += `<circle class="d-rim" r="${R}"/>`;
   h += `<path class="d-ear" d="M${e1[0][0].toFixed(1)} ${e1[0][1].toFixed(1)} L${e1[1][0]} ${e1[1][1]} L${e1[2][0].toFixed(1)} ${e1[2][1].toFixed(1)}"/><path class="d-ear" d="M${e2[0][0].toFixed(1)} ${e2[0][1].toFixed(1)} L${e2[1][0]} ${e2[1][1]} L${e2[2][0].toFixed(1)} ${e2[2][1].toFixed(1)}"/>`;
-  h += `<text class="d-openlbl" dy="3.5"><textPath href="#dOpenTxt" startOffset="50%" text-anchor="middle">NYITVA</textPath></text>`;
+  h += `<text class="d-openlbl" dy="3.5"><textPath id="dOpenLbl" href="#dOpenTxt" startOffset="50%" text-anchor="middle">${({ hu: 'NYITVA', en: 'OPEN', de: 'GEÖFFNET' })[getLang()]}</textPath></text>`;
   h += `<g id="dHand"><line class="d-hand" x1="0" y1="10" x2="0" y2="-84"/><g transform="translate(0 -88)"><ellipse class="d-paw" cx="0" cy="0" rx="5.2" ry="4.4"/><circle class="d-paw" cx="-5.6" cy="-5.4" r="1.9"/><circle class="d-paw" cx="-1.9" cy="-7.4" r="1.9"/><circle class="d-paw" cx="1.9" cy="-7.4" r="1.9"/><circle class="d-paw" cx="5.6" cy="-5.4" r="1.9"/></g></g>`;
   h += `<circle class="d-hub" r="13"/><path class="d-nose" d="M-6 -3.5 L6 -3.5 L0 5 Z"/>`;
   svg.innerHTML = h; dialHand = $('#dHand');
@@ -586,9 +590,10 @@ function buildDial() {
 function renderHours(st) {
   const ul = $('#hours'); if (!ul) return;
   const order = [1, 2, 3, 4, 5, 6, 0];
-  ul.innerHTML = order.map((wd) => `<li class="${wd === st.wd ? 'today' : ''}"><span>${DAY_NAME[wd]}</span><span>${OPEN_DAYS.includes(wd) ? `${OPEN_H}:00–${CLOSE_H}:00` : 'zárva'}</span></li>`).join('');
+  const L = H[getLang()];
+  ul.innerHTML = order.map((wd) => `<li class="${wd === st.wd ? 'today' : ''}"><span>${L.day(wd)}</span><span>${HOURS[wd] ? `${HOURS[wd][0]}:00–${HOURS[wd][1]}:00` : L.closedDay}</span></li>`).join('');
   const vn = $('#visitNow'); vn.className = 'visit__now' + (st.open ? ' open' : ''); vn.innerHTML = `<i></i>${st.text}`;
-  const cap = $('#dialCap'); if (cap) cap.innerHTML = `${String(st.h).padStart(2, '0')}:${String(st.m).padStart(2, '0')}<small>${st.open ? 'Most nyitva' : 'Most zárva'} · Sopron</small>`;
+  const cap = $('#dialCap'); if (cap) cap.innerHTML = `${String(st.h).padStart(2, '0')}:${String(st.m).padStart(2, '0')}<small>${st.open ? L.nowOpen : L.nowClosed} · Sopron</small>`;
   if (dialHand && !gsap.isTweening(dialHand) && dialHand._done !== false) gsap.set(dialHand, { rotation: (st.h + st.m / 60) / 24 * 360, svgOrigin: '0 0' });
 }
 
@@ -610,29 +615,121 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 function initButtons() {
   const sb = $('#soundBtn'); sb.setAttribute('aria-pressed', String(sound.on));
   sb.addEventListener('click', () => { sound.set(!sound.on); sb.setAttribute('aria-pressed', String(sound.on)); if (sound.on) { sound.unlock(); sound.chirp(); } });
-  $('#laserBtn').addEventListener('click', () => { sound.unlock(); laserCat?.toggleLaser(); if (document.body.classList.contains('laser-on')) toast(coarse ? 'Koppintson valahová, a cica utánamegy' : 'Mozgassa az egeret, a cica utánamegy'); });
+  $('#laserBtn').addEventListener('click', () => { sound.unlock(); laserCat?.toggleLaser(); if (document.body.classList.contains('laser-on')) toast(t(coarse ? 'Koppintson valahová, a cica utánamegy' : 'Mozgassa az egeret, a cica utánamegy')); });
   $$('.copy').forEach((c) => c.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(c.dataset.copy); toast('Kimásolva: ' + c.textContent); }
-    catch (e) { const r = document.createRange(); r.selectNodeContents(c); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast('Kijelölve, másolható'); }
+    try { await navigator.clipboard.writeText(c.dataset.copy); toast(t('Kimásolva: ') + c.textContent); }
+    catch (e) { const r = document.createRange(); r.selectNodeContents(c); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast(t('Kijelölve, másolható')); }
   }));
   const modal = (title, html) => {
-    const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="modal__box" role="dialog" aria-modal="true" aria-label="${title}"><button type="button" aria-label="Bezárás">×</button><h3>${title}</h3>${html}</div>`;
+    const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="modal__box" role="dialog" aria-modal="true" aria-label="${title}"><button type="button" aria-label="${t('Bezárás')}">×</button><h3>${title}</h3>${html}</div>`;
     document.body.appendChild(m); m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('button')) m.remove(); });
   };
-  $('#impLink').addEventListener('click', (e) => { e.preventDefault(); modal('Impresszum', '<p>Üzemeltető, székhely, adószám és tárhelyszolgáltató: egyeztetés alatt.</p><p>Kapcsolat: info@malmacska.hu, +36 20 808 1815</p>'); });
-  $('#privLink').addEventListener('click', (e) => { e.preventDefault(); modal('Adatkezelés', '<p>Az oldal nem gyűjt személyes adatot, nem használ sütiket és nem követi a látogatókat. A pontos adatkezelési tájékoztató egyeztetés alatt.</p>'); });
+  $('#impLink').addEventListener('click', (e) => { e.preventDefault(); modal(t('Impresszum'), t('IMP')); });
+  $('#privLink').addEventListener('click', (e) => { e.preventDefault(); modal(t('Adatkezelés'), t('PRIV')); });
+}
+
+
+/* =========================================================
+   Rail tone: each paw/label reads the colour of what is behind it
+   (dark photo or chalkboard -> light ink, sand or mustard -> dark ink)
+   ========================================================= */
+function initRailTone() {
+  const rail = $('#rail'); if (!rail) return;
+  const imgLum = new Map(), cv = document.createElement('canvas'); cv.width = cv.height = 12;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const lumRGB = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const lumOfImg = (img) => {
+    const k = img.currentSrc || img.src; if (imgLum.has(k)) return imgLum.get(k);
+    if (!img.complete || !img.naturalWidth) return 0.12;
+    let L = 0.12; try { cx.drawImage(img, 0, 0, 12, 12); const d = cx.getImageData(0, 0, 12, 12).data; let a = 0; for (let i = 0; i < d.length; i += 4) a += lumRGB(d[i], d[i + 1], d[i + 2]); L = a / 144; } catch (e) { /* tainted */ }
+    imgLum.set(k, L); return L;
+  };
+  const toneAt = (x, y) => {
+    for (const el of document.elementsFromPoint(x, y)) {
+      if (rail.contains(el) || el.id === 'cursor' || el.id === 'pawCv') continue;
+      if (el.tagName === 'IMG') return lumOfImg(el) < 0.22;
+      const m = getComputedStyle(el).backgroundColor.match(/[\d.]+/g);
+      if (m && (m[3] === undefined || +m[3] > 0.5)) return lumRGB(+m[0], +m[1], +m[2]) < 0.22;
+    }
+    return false;
+  };
+  let lastY = -1, acc = 0;
+  const run = () => {
+    if (!rail.classList.contains('on') && getComputedStyle(rail).opacity === '0') return;
+    [$('.rail__count', rail), ...$$('#railList li', rail)].forEach((el) => {
+      const r = (el.querySelector('.paw') || el).getBoundingClientRect(); if (!r.width) return;
+      el.classList.toggle('inv', toneAt(r.right - 6, r.top + r.height / 2));
+    });
+  };
+  gsap.ticker.add((tm, dms) => { acc += dms; if (scrollY === lastY && acc < 600) return; if (acc < 90) return; acc = 0; lastY = scrollY; run(); });
+}
+
+/* =========================================================
+   Paw cursor that leaves fading paw prints behind it
+   ========================================================= */
+const PAW = (() => {
+  const p = new Path2D('M12 13.2c3.1 0 5.6 2.6 5.6 5.1 0 1.8-1.4 2.7-3 2.7-1.1 0-1.7-.5-2.6-.5s-1.5.5-2.6.5c-1.6 0-3-.9-3-2.7 0-2.5 2.5-5.1 5.6-5.1z');
+  [[5.2, 10.4, 2.1, 2.7, -18], [9.3, 6.2, 2.2, 2.9, -6], [14.7, 6.2, 2.2, 2.9, 6], [18.8, 10.4, 2.1, 2.7, 18]].forEach(([x, y, rx, ry, r]) => { p.moveTo(x + rx, y); p.ellipse(x, y, rx, ry, r * Math.PI / 180, 0, Math.PI * 2); });
+  return p;
+})();
+function initPawTrail() {
+  if (!rich) return;
+  const cv = document.createElement('canvas'); cv.id = 'pawCv'; cv.className = 'pawtrail'; cv.setAttribute('aria-hidden', 'true'); document.body.appendChild(cv);
+  const g = cv.getContext('2d'); let W = 0, Hh = 0, dpr = 1;
+  const size = () => { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; Hh = innerHeight; cv.width = W * dpr; cv.height = Hh * dpr; };
+  size(); addEventListener('resize', size);
+  const prints = []; let lx = null, ly = null, dist = 0, side = 1, dirty = false;
+  const STEP = 30, LIFE = 950;
+  addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || document.body.classList.contains('laser-on')) { lx = null; return; }
+    const x = e.clientX, y = e.clientY;
+    if (lx === null) { lx = x; ly = y; return; }
+    const dx = x - lx, dy = y - ly, d = Math.hypot(dx, dy); if (d < 0.5) return;
+    dist += d; lx = x; ly = y;
+    if (dist >= STEP) { dist = 0; side = -side; const a = Math.atan2(dy, dx);
+      prints.push({ x: x - Math.cos(a) * 16 + Math.cos(a + Math.PI / 2) * side * 7, y: y - Math.sin(a) * 16 + Math.sin(a + Math.PI / 2) * side * 7, a: a + Math.PI / 2, t: performance.now() });
+      if (prints.length > 40) prints.shift(); }
+  }, { passive: true });
+  const col = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#C98E16';
+  gsap.ticker.add(() => {
+    if (!prints.length && !dirty) return;
+    const now = performance.now();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, Hh); dirty = false;
+    for (let i = prints.length - 1; i >= 0; i--) {
+      const P = prints[i], k = (now - P.t) / LIFE; if (k >= 1) { prints.splice(i, 1); continue; }
+      const e = 1 - k, sc = 0.62 * (0.45 + 0.55 * e * e);
+      g.save(); g.translate(P.x, P.y); g.rotate(P.a); g.scale(sc, sc); g.translate(-12, -14);
+      g.globalAlpha = 0.7 * e * e; g.fillStyle = col; g.fill(PAW); g.restore(); dirty = true;
+    }
+  });
+}
+
+/* =========================================================
+   Gate to the mill's own site: a little line of paw prints walks to the door
+   ========================================================= */
+function initGate() {
+  const svg = $('#gateTrail'); if (!svg) return;
+  let h = '';
+  for (let i = 0; i < 9; i++) { const x = 572 - i * 64, y = i % 2 ? 36 : 18;
+    h += `<g transform="rotate(-90 ${x} ${y})"><use href="#i-paw" x="${x - 9}" y="${y - 9}" width="18" height="18" style="--i:${i}"/></g>`; }
+  svg.innerHTML = h;
+  if (reduce) { svg.classList.add('still'); return; }
+  ScrollTrigger.create({ trigger: svg, start: 'top 90%', end: 'bottom 5%', onToggle: (self) => svg.classList.toggle('on', self.isActive) });
 }
 
 /* =========================================================
    Boot (scroll triggers are created in page order)
    ========================================================= */
+applyLang(); initLangSwitch();
 initLogos();
 const wx = initWeather();
 initScroll(); initButtons(); initCursor();
 initHero(logos.find((L) => L.svg.id === 'heroLogo'));
 initWheel(); initWall(); initDrinks(); initProg(); buildDial();
 applyTime(); setInterval(applyTime, 30000);
-initReveals(); initRail();
+initReveals(); initRail(); applyLang(); initRailTone(); initPawTrail(); initGate();
+onLang(() => { applyTime(); const lb = $('#dOpenLbl'); if (lb) lb.textContent = ({ hu: 'NYITVA', en: 'OPEN', de: 'GEÖFFNET' })[getLang()]; ScrollTrigger.refresh(); });
 initLaserCat().then((c) => { laserCat = c; laserCat?.setClosed(isClosed); if (window.__introDone) laserCat?.show(); });
 initLedgeCat();
 initIntro(() => { window.__introDone = true; laserCat?.show(); ScrollTrigger.refresh(); });

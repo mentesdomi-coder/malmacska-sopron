@@ -486,3 +486,71 @@ html.este{--awnB:#4A3B2E}
 .rail li span{font-size:.88rem}
 @media (hover:hover){.rail li a:hover span{opacity:1;transform:none;color:var(--soft)}.rail li a:hover .paw{opacity:.9}}
 .rail li.on a:hover span{color:var(--fg)}
+
+/* ---------- language switch ---------- */
+.lang{display:flex;height:36px;border:1px solid var(--line);background:var(--glass)}
+.lang button{position:relative;border:0;background:none;color:var(--soft);font:600 .74rem var(--f-body);letter-spacing:.08em;padding:0 .62em;cursor:pointer;transition:color .3s}
+.lang button+button{border-left:1px solid var(--line)}
+.lang button::after{content:"";position:absolute;left:.62em;right:.62em;bottom:7px;height:1.5px;background:var(--accent);transform:scaleX(0);transition:transform .45s var(--ease)}
+.lang button[aria-pressed="true"]{color:var(--fg)}
+.lang button[aria-pressed="true"]::after{transform:scaleX(1)}
+@media (hover:hover){.lang button:hover{color:var(--fg)}}
+@media (max-width:620px){.lang button{padding:0 .45em}#laserBtn .tool__t{display:none}}
+
+/* ---------- rail ink follows the background behind it ---------- */
+.rail__count{color:rgba(46,36,29,.78)}
+.rail li .paw{color:var(--fg);opacity:.5}
+.rail li.past .paw{opacity:.85}
+.rail li span{color:#241B15;transition:opacity .5s,transform .6s var(--ease),color .35s}
+.rail li .paw{transition:transform .6s cubic-bezier(.34,1.56,.64,1),opacity .4s,color .35s}
+.rail__count.inv,.rail__count.inv b{color:#F5EDDF}
+.rail li.inv span{color:#F8F1E5}
+.rail li.inv .paw{color:#F5EDDF;opacity:.75}
+.rail li.inv.past .paw{opacity:.95}
+.rail li.on .paw,.rail li.inv.on .paw{color:var(--accent);opacity:1}
+.rail li.inv.on .paw{color:#E9B04A}
+
+/* ---------- paw cursor + fading prints ---------- */
+.cursor{width:24px;height:24px;margin:-12px 0 0 -12px;border:0;border-radius:0;color:var(--fg);transition:opacity .3s}
+.cursor svg{display:block;width:100%;height:100%;overflow:visible;transform:rotate(-14deg) scale(1);transition:transform .45s cubic-bezier(.34,1.56,.64,1),color .3s;
+  stroke:#F7EFE2;stroke-width:1.5px;paint-order:stroke;stroke-linejoin:round}
+body.rich .cursor.big{width:24px;height:24px;margin:-12px 0 0 -12px;color:var(--accent)}
+body.rich .cursor.big svg{transform:rotate(-14deg) scale(1.45)}
+body.rich, body.rich *{cursor:none!important}
+.pawtrail{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:79}
+
+/* ---------- gate to the Kárpáti mill site ---------- */
+.atjaro{padding-top:0}
+.gate{position:relative;display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:clamp(24px,4.4vw,72px);align-items:center;
+  padding:clamp(16px,2.2vw,26px) clamp(16px,2.2vw,26px) clamp(16px,2.2vw,26px);background:var(--card);border:1px solid var(--line);
+  text-decoration:none;color:inherit;box-shadow:0 18px 40px -28px rgba(46,36,29,.45)}
+.gate__pic{margin:0}
+.gate__in{overflow:hidden;border-radius:999px 999px 3px 3px / 46% 46% 3px 3px;aspect-ratio:4/3.3;background:var(--bg2)}
+.gate__in img{width:100%;height:100%;object-fit:cover;display:block;transform:scale(1.01);transition:transform 1.6s var(--ease)}
+.gate__txt{padding:clamp(4px,1vw,12px) clamp(0px,2vw,24px) clamp(34px,4vw,52px) 0}
+.gate__txt .h2{font-size:var(--s3);margin:0 0 .45em}
+.gate__txt p{margin:0 0 1.6em;color:var(--soft);font-size:var(--s1);line-height:1.5;max-width:34ch}
+.gate__btn{pointer-events:none}
+.gate__trail{position:absolute;left:46%;right:3%;bottom:14px;height:40px;width:auto;color:var(--accent);overflow:visible}
+.gate__trail use{opacity:0}
+.gate__trail.still use{opacity:.35}
+.gate__trail.on use{animation:gatestep 5.4s calc(var(--i) * .32s) infinite both}
+@keyframes gatestep{0%{opacity:0;transform:scale(.6)}6%{opacity:.7;transform:none}40%{opacity:.18}62%,100%{opacity:0}}
+.gate__trail use{transform-box:fill-box;transform-origin:center}
+@media (hover:hover){
+  .gate:hover .gate__in img{transform:scale(1.045)}
+  .gate:hover .btn{background:transparent;color:var(--accent-ink);border-color:var(--accent)}
+  .gate:hover .btn::before{transform:translateY(0);animation:slosh 1.2s linear infinite}
+  .gate:hover .btn svg{animation:nudge .9s var(--ease) infinite}
+}
+.gate:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+@media (max-width:900px){
+  .gate{grid-template-columns:minmax(0,1fr);gap:20px}
+  .gate__txt{padding:0 4px 8px}
+  .gate__trail{display:none}
+}
+@media (max-width:480px){
+  .top .brand__word{display:none}
+  .top__tools{gap:6px}
+  .lang button{padding:0 .4em;font-size:.7rem}
+}
